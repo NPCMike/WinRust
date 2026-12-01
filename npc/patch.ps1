@@ -25,7 +25,12 @@ Patch 'plugins/rust-search/src/script.rs' 'open the search card (Alt+Space)' 'op
 # 2. update source
 Patch 'src/update/mod.rs' '"https://github.com/Lemxy/WinRust/releases"' "`"https://github.com/$Owner/WinRust/releases`""
 
-# 3. signing key
+# 3. rust-search no longer hides the taskbar search box. Windows' UCPD driver (User Choice Protection, UCPD.sys)
+#    blocks every write to HKCU\...\CurrentVersion\Search, so upstream's install fails on this last step, its rollback
+#    fails on the same key, and the journal entry makes every later uninstall fail. topbar hides the whole taskbar anyway.
+Patch 'src/install/search.rs' 'j.set_reg(SB_KEY, "SearchboxTaskbarMode", "REG_DWORD", "0")' 'Ok(())'
+
+# 4. signing key
 $pub = Join-Path $PSScriptRoot 'update-key.pub'
 if (-not (Test-Path $pub)) { throw "missing $pub" }
 Copy-Item $pub (Join-Path $root 'update-key.pub') -Force
