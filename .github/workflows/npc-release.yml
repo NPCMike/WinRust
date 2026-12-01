@@ -1,0 +1,92 @@
+# NPCMike fork: once a day, if upstream Lemxy/WinRust has a release this fork does not, build it with npc/patch.ps1
+# (search on Alt+Q, updater pointed here, our signing key) and publish it under the same tag.
+# Installed copies built from this fork update themselves from these releases.
+# Secret UPDATE_SIGNING_KEY = contents of %USERPROFILE%\.winrust\update-signing.key
+name: npc-release
+on:
+  schedule:
+    - cron: '0 21 * * *' # 05:00 Taiwan
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'upstream tag to build (blank = latest)'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency: npc-release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Find upstream release
+        id: up
+        shell: pwsh
+        run: |
+          $tag = '${{ inputs.tag }}'
+          if (-not $tag) { $tag = gh release view -R Lemxy/WinRust --json tagName -q .tagName }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "unexpected upstream tag '$tag'" }
+          gh release view $tag -R '${{ github.repository }}' *> $null
+          $skip = if ($LASTEXITCODE -eq 0) { 'yes' } else { 'no' }
+          $global:LASTEXITCODE = 0
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "skip=$skip" >> $env:GITHUB_OUTPUT
+          Write-Host "upstream $tag, already released here: $skip"
+
+      - name: Fetch upstream source
+        if: steps.up.outputs.skip == 'no'
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch '${{ steps.up.outputs.tag }}' https://github.com/Lemxy/WinRust src
+          Copy-Item fork\npc src\npc -Recurse
+
+      - name: Patch
+        if: steps.up.outputs.skip == 'no'
+        shell: pwsh
+        run: src\npc\patch.ps1 -Owner '${{ github.repository_owner }}'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.up.outputs.skip == 'no'
+        with:
+          workspaces: |
+            src
+            src/plugins/rust-search
+
+      - name: Build
+        if: steps.up.outputs.skip == 'no'
+        working-directory: src
+        run: powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
+
+      - name: Test
+        if: steps.up.outputs.skip == 'no'
+        working-directory: src
+        run: cargo test --workspace
+
+      - name: Sign and package
+        if: steps.up.outputs.skip == 'no'
+        working-directory: src
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if (-not $env:KEY) { throw 'secret UPDATE_SIGNING_KEY is not set' }
+          $k = Join-Path $env:RUNNER_TEMP 'update-signing.key'
+          [IO.File]::WriteAllText($k, $env:KEY.Trim())
+          $env:WINRUST_SIGNING_KEY = $k
+          try { npc\package.ps1 '${{ steps.up.outputs.tag }}' -Out ..\dist } finally { Remove-Item $k -Force }
+
+      - name: Publish release
+        if: steps.up.outputs.skip == 'no'
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.up.outputs.tag }}'
+          $notes = "Upstream: https://github.com/Lemxy/WinRust/releases/tag/$tag`n`nFork patch (npc/patch.ps1): search hotkey Alt+Q instead of Alt+Space; auto-updates from this repository, signed with this fork's key."
+          gh release create $tag (Get-ChildItem dist).FullName -R '${{ github.repository }}' --title "WinRust $tag (NPCMike)" --notes $notes
