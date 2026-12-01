@@ -1,7 +1,14 @@
 # NPCMike fork patch: applied on top of upstream Lemxy/WinRust before every build (local and CI).
 #  1. rust-search hotkey Alt+Space -> Alt+Q (Raycast keeps Alt+Space)
 #  2. auto-updater reads releases from this fork
-#  3. auto-updater trusts this fork's signing key
+#  3. rust-search install skips the taskbar search box (UCPD blocks that key)
+#  4. topbar auto-hide delay 2 s -> 0.5 s
+#  5. Tiling style follows the bar position setting
+#  6. DeleteTab'd windows (Raycast, ChatGPT...) stay off the bar after a topbar restart
+#  7. no Search / Task View buttons on the bar
+#  8. IME mode (中 / 英) instead of CHT
+#  9. auto-updater trusts this fork's signing key
+# Machine settings (bar look, primary-only bar, no second taskbar) are not code: see npc/machine-setup.ps1.
 # Each step must change the file exactly as expected, or the script fails: a half-patched build is never released.
 param([string]$Owner = 'NPCMike')
 $ErrorActionPreference = 'Stop'
