@@ -30,7 +30,10 @@ Patch 'src/update/mod.rs' '"https://github.com/Lemxy/WinRust/releases"' "`"https
 #    fails on the same key, and the journal entry makes every later uninstall fail. topbar hides the whole taskbar anyway.
 Patch 'src/install/search.rs' 'j.set_reg(SB_KEY, "SearchboxTaskbarMode", "REG_DWORD", "0")' 'Ok(())'
 
-# 4. signing key
+# 4. topbar auto-hide: the bar leaves 0.5 s after the pointer does (upstream 2 s), like the stock taskbar.
+Patch 'plugins/topbar/src/main.rs' 'now.saturating_sub(DESK_T.get()) >= 2000;' 'now.saturating_sub(DESK_T.get()) >= 500;'
+
+# 5. signing key
 $pub = Join-Path $PSScriptRoot 'update-key.pub'
 if (-not (Test-Path $pub)) { throw "missing $pub" }
 Copy-Item $pub (Join-Path $root 'update-key.pub') -Force
